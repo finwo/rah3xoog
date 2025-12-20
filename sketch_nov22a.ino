@@ -38,7 +38,7 @@ void setup() {
 
 void loop() {
   // Keep track of time
-  cli(); // Disable interrupts during this bit
+  cli(); // Disable interrupts during this counter manipulation
   uint16_t elapsed_time = TCNT1;
   TCNT1 = 1; // 1, because read + reset takes a cycle
   sei(); // Resume interrupts;
