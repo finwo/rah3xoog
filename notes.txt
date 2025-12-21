@@ -1,0 +1,77 @@
+Idea:
+  point-to-point connections, half-duplex
+  all compliant nodes must start link in and support 9600-baud
+  Layers in this document do not strictly adhere to OSI layers, it lives mainly in OSI 1-2
+
+  1 -- Physical layer
+
+      100-ohm differential signalling
+      lphcsl transceivers
+          half-duplex compatible with rs485 transceivers with series 50-ohm tx, high-impedance rx
+
+      NRZI line coding
+        0 = change
+        1 = no-change
+
+      Include bit-stuffing:
+        Just like USB, after 6 consecutive 1-bits, insert a single 0-bit
+
+      7 consecutive 1-bits behavior: transmission end
+
+  2 -- Data link layer
+
+      16-bit pre-amble + sync-word by sender
+        all zeroes, sync with one bit: 0000 0000  0000 0001
+        allows receiver to sync and detect 8-bit sync word 0000 0001
+
+      7 consecutive 1-bits behavior: transmission end
+          valid crc16-xmodem within last 7 bits = good packet
+          invalid crc = error, discard packet, send nack
+
+      Numbers are send MSBF, just like human number notation
+
+      Each packet's first content bit marks whether or not extended flags are in use.
+      Here are the standard flags, extended flags are intended for future expansion
+
+      | num      | name | description                                                              |
+      | -------- | ---- | ------------------------------------------------------------------------ |
+      | 0------- | STD  | No flag extensions are in use                                            |
+      | 1------- | EXT  | Extended flags are in use                                                |
+      | 0------0 | RDY  | Transmitter of this flag is ready to receive a data packet               |
+      | 0------1 | NYET | Transmitter of this flag is not ready to receive a data packet           |
+      | 0-----X- | NEXT | Which data packet the transmitter wants to receive next (DATA0..DATA3)   |
+      | 0----1-- | DATA | This packet contains data                                                |
+      | 0---X--- | SEQ  | Sequence identifier for this data packet                                 |
+      | 0--X---- | CHAN | Channel of the data in this channel
+      | 0XX----- | n/a  | Reserved                                                                 |
+
+      Data types:
+        0: Config / Link negotiation
+        1: Payload
+
+      Link negotiation:
+        A bencode encoded dictionary must be sent, there are keys/keywords that have meaning
+        Not much defined yet, bencode is used to allow easy expansion
+
+        features: list, contains byte-strings with keywords for supported features by sender in order of preference
+            "full-duplex": the sender supports full duplex operation, using hdlc-like idle state (0b01111110)
+
+  3 -- Routing layer -- Within payload channel
+
+      1-N bytes: target directive
+      1-N bytes: return directive
+
+      All payloads start with routing directives. The receiver reads byte-for-byte
+        0  = packet intended for receiver
+        !0 = packet should be forwarded over interface/port indicated by the number
+
+      When forwarding, a single byte is prepended to the return directive indicating on which port the packet was received
+
+  4 -- Logic layer
+
+      2-bytes: protocol indicator
+        Adheres [ethertype values](https://en.wikipedia.org/wiki/EtherType#Values), but since we're not overlapping
+        it with a packet length, this allows custom protocols for our own route detection with proto<1500
+
+      N-bytes: protocol payload
+
